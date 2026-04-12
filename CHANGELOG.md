@@ -2,6 +2,7 @@
 
 ## NEXT
 
+- Fix hot reloading styles in newest Chrome
 - Update dependencies
 
 ## 0.2.2

@@ -285,12 +285,12 @@ export class DevServer {
 
         // Hot reload stylesheets
         document.querySelectorAll('link[rel=stylesheet]').forEach((el) => {
-          const href = el.getAttribute('href');
+          const href = untaintURL(el.getAttribute('href'));
 
           if (endsWithURL(data.url, href)) {
             reload = false;
 
-            el.setAttribute('href', href);
+            el.setAttribute('href', taintURL(href));
           }
         });
 
@@ -341,7 +341,19 @@ export class DevServer {
     }
 
     function containsURL(candidate, target) {
-      return candidate.match(target.replace(/^\\.?\\//, ''));
+      return candidate.includes(target.replace(/^\\.?\\//, ''));
+    }
+
+    function taintURL(url) {
+      if (url.includes("?")) {
+        return url + '&t=' + Math.random();
+      } else {
+        return url + '?t=' + Math.random();
+      }
+    }
+
+    function untaintURL(url) {
+      return url.replace(/[?&]t=[\\d.]+/, '');
     }`;
   }
 
