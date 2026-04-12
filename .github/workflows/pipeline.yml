@@ -27,6 +27,7 @@ jobs:
   publish:
     permissions:
       contents: read
+      id-token: write
     if: github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
@@ -39,5 +40,3 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npm publish || echo "Already published"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
