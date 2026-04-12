@@ -4,10 +4,12 @@ on: push
 
 jobs:
   check:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [20, 22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +25,8 @@ jobs:
         env:
           CI: true
   publish:
+    permissions:
+      contents: read
     if: github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
@@ -30,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm install
       - run: npm run build

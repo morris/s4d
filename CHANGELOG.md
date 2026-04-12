@@ -1,5 +1,9 @@
 # Changelog
 
+## NEXT
+
+- Update dependencies
+
 ## 0.2.2
 
 - Update dependencies

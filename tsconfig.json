@@ -2,12 +2,9 @@
   "include": ["src", "test"],
   "compilerOptions": {
     "moduleResolution": "nodenext",
-    "esModuleInterop": true,
 
-    "strict": true,
     "noUnusedLocals": true,
 
-    "target": "es2022",
     "module": "nodenext",
     "declaration": true,
     "sourceMap": true,
