@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- Update dependencies
+
 ## 0.2.3
 
 - Fix hot reloading styles in newest Chrome
