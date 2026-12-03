@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
+import WebSocket from 'ws';
 import { DevServer } from '../src/index.js';
 
 const devServer = new DevServer({
@@ -90,4 +91,28 @@ test('Hot reloads CSS when modified', async ({ page }) => {
 
   await expect(page.locator('h1')).toBeVisible({ visible: false });
   await expect(page.locator('[name=testInput]')).toHaveValue('This stays');
+});
+
+test('Rejects start() when port is in use', async () => {
+  const other = new DevServer({ port: 3000, webroot: 'test/fixture' });
+
+  await expect(other.start()).rejects.toThrow(/EADDRINUSE/);
+});
+
+test('Closes with connected WebSocket clients', async () => {
+  const other = new DevServer({ port: 0, webroot: 'test/fixture' });
+
+  await other.start();
+
+  const webSocket = new WebSocket(other.getBaseURL().replace(/^http/, 'ws'));
+
+  await new Promise((resolve, reject) => {
+    webSocket.on('open', resolve);
+    webSocket.on('error', reject);
+  });
+
+  const clientClosed = new Promise((resolve) => webSocket.on('close', resolve));
+
+  await other.close();
+  await clientClosed;
 });

@@ -34,6 +34,10 @@ export class DevServer {
       ),
     );
     this.webSocketServer = new WebSocketServer({ server: this.server });
+
+    this.webSocketServer.on('error', () => {
+      // Already handled by server, ignore.
+    });
   }
 
   static async cli(argv: string[]) {
@@ -121,7 +125,7 @@ export class DevServer {
       await this.startWatching();
       await this.startServer();
     } catch (err) {
-      await this.close();
+      await this.close().catch(() => {});
 
       throw err;
     }
@@ -140,7 +144,7 @@ export class DevServer {
         }
       });
 
-      this.server.on('error', reject);
+      this.server.once('error', reject);
 
       this.server.listen(this.port, this.host);
     });
@@ -205,7 +209,7 @@ export class DevServer {
         return;
       }
 
-      res.end(this.getClientScript());
+      res.end(clientScript);
 
       return;
     }
@@ -296,8 +300,6 @@ export class DevServer {
     for (const webSocket of this.webSocketServer.clients) {
       if (webSocket.readyState === WebSocket.OPEN) {
         webSocket.send(JSON.stringify(message));
-      } else {
-        webSocket.terminate();
       }
     }
   }
@@ -406,6 +408,10 @@ export class DevServer {
 
   async close() {
     if (this.fileWatcher) this.fileWatcher.close();
+
+    for (const webSocket of this.webSocketServer.clients) {
+      webSocket.terminate();
+    }
 
     await Promise.all([
       new Promise<void>((resolve, reject) =>
