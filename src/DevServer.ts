@@ -2,6 +2,7 @@ import mime from 'mime';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
+import * as stream from 'node:stream';
 import WebSocket, { WebSocketServer } from 'ws';
 
 export interface DevServerOptions {
@@ -21,19 +22,18 @@ export class DevServer {
   protected webSocketServer: WebSocketServer;
   protected fileWatcher?: fs.FSWatcher;
 
-  protected webSockets = new Set<WebSocket>();
-
   constructor(options: DevServerOptions) {
     this.webroot = options.webroot;
     this.port = options.port;
     this.host = options.host;
     this.spa = options.spa;
 
-    this.server = http.createServer((req, res) => this.handleRequest(req, res));
-    this.webSocketServer = new WebSocketServer({ server: this.server });
-    this.webSocketServer.on('connection', (webSocket) =>
-      this.webSockets.add(webSocket),
+    this.server = http.createServer((req, res) =>
+      this.handleRequest(req, res).catch((err) =>
+        this.handleError(req, res, err),
+      ),
     );
+    this.webSocketServer = new WebSocketServer({ server: this.server });
   }
 
   static async cli(argv: string[]) {
@@ -132,11 +132,11 @@ export class DevServer {
       this.server.on('listening', () => {
         const address = this.server.address();
 
-        if (address && typeof address !== 'string') {
+        if (address && typeof address === 'object') {
           this.port = address.port;
           resolve();
         } else {
-          throw new Error(`Unexpected server address: ${address}`);
+          reject(new Error(`Unexpected server address: ${address}`));
         }
       });
 
@@ -147,8 +147,13 @@ export class DevServer {
   }
 
   getBaseURL() {
-    const hostname =
-      !this.host || this.host === '0.0.0.0' ? 'localhost' : this.host;
+    let hostname = this.host || 'localhost';
+
+    if (hostname === '0.0.0.0' || hostname === '::') {
+      hostname = 'localhost';
+    } else if (hostname.includes(':')) {
+      hostname = `[${hostname}]`;
+    }
 
     return `http://${hostname}:${this.port}`;
   }
@@ -156,19 +161,32 @@ export class DevServer {
   async handleRequest(req: http.IncomingMessage, res: http.ServerResponse) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.setHeader('content-type', 'text/plain');
+      res.setHeader('allow', 'GET, HEAD');
       res.writeHead(405);
       res.end('Method not allowed');
 
       return;
     }
 
-    const url = new URL(req.url ?? '/', this.getBaseURL());
+    let pathname: string;
 
-    let file = path.join(this.webroot, path.resolve('.', url.pathname));
+    try {
+      pathname = decodeURIComponent(
+        new URL(req.url ?? '/', 'http://localhost').pathname,
+      );
+    } catch {
+      res.setHeader('content-type', 'text/plain');
+      res.writeHead(400);
+      res.end('Bad request');
+
+      return;
+    }
+
+    let file = path.join(this.webroot, path.resolve('.', pathname));
 
     if (file.match(/__DEV__\.js$/)) {
       const clientScript = this.getClientScript();
-      const etag = `W/${clientScript.length.toString(16)}`;
+      const etag = `W/"${clientScript.length.toString(16)}"`;
 
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304);
@@ -180,6 +198,13 @@ export class DevServer {
       res.setHeader('content-type', 'application/javascript');
       res.setHeader('etag', etag);
       res.writeHead(200);
+
+      if (req.method === 'HEAD') {
+        res.end();
+
+        return;
+      }
+
       res.end(this.getClientScript());
 
       return;
@@ -192,7 +217,7 @@ export class DevServer {
       stats = await this.stat(file);
     }
 
-    if (!stats && this.spa && !url.pathname.includes('.')) {
+    if (!stats && this.spa && !pathname.includes('.')) {
       file = path.join(this.webroot, 'index.html');
       stats = await this.stat(file);
     }
@@ -214,6 +239,8 @@ export class DevServer {
       return;
     }
 
+    // Open before sending headers so read errors can still produce a 500
+    const handle = await fs.promises.open(file);
     const contentType = mime.getType(file) ?? 'application/octet-stream';
 
     res.setHeader('content-type', contentType);
@@ -222,19 +249,36 @@ export class DevServer {
 
     if (req.method === 'HEAD') {
       res.end();
+
+      await handle.close();
+
+      return;
+    }
+
+    await stream.promises.pipeline(handle.createReadStream(), res, {
+      end: false,
+    });
+
+    if (path.extname(file) === '.html') {
+      res.end('<script type="module" src="__DEV__.js"></script>');
     } else {
-      const out = fs.createReadStream(file);
-      const ext = path.extname(file);
+      res.end();
+    }
+  }
 
-      out.on('end', () => {
-        if (ext === '.html') {
-          res.end('<script type="module" src="__DEV__.js"></script>');
-        } else {
-          res.end();
-        }
-      });
+  handleError(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    err: unknown,
+  ) {
+    console.error(`${req.method} ${req.url} -`, err);
 
-      out.pipe(res, { end: false });
+    if (res.headersSent) {
+      res.destroy();
+    } else {
+      res.setHeader('content-type', 'text/plain');
+      res.writeHead(500);
+      res.end('Internal server error');
     }
   }
 
@@ -249,11 +293,10 @@ export class DevServer {
   }
 
   broadcast(message: Record<string, unknown>) {
-    for (const webSocket of this.webSockets) {
+    for (const webSocket of this.webSocketServer.clients) {
       if (webSocket.readyState === WebSocket.OPEN) {
         webSocket.send(JSON.stringify(message));
       } else {
-        this.webSockets.delete(webSocket);
         webSocket.terminate();
       }
     }
@@ -362,7 +405,15 @@ export class DevServer {
   }
 
   async close() {
-    this.server.close();
     if (this.fileWatcher) this.fileWatcher.close();
+
+    await Promise.all([
+      new Promise<void>((resolve, reject) =>
+        this.server.close((err) => (err ? reject(err) : resolve())),
+      ),
+      new Promise<void>((resolve, reject) =>
+        this.webSocketServer.close((err) => (err ? reject(err) : resolve())),
+      ),
+    ]);
   }
 }

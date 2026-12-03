@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
-import { DevServer } from '../src';
+import { DevServer } from '../src/index.js';
 
 const devServer = new DevServer({
   port: 3000,
