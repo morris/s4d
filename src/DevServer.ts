@@ -271,7 +271,7 @@ export class DevServer {
     res: http.ServerResponse,
     err: unknown,
   ) {
-    console.error(`${req.method} ${req.url} -`, err);
+    console.error(`${req.method} ${req.url} - ${err}`);
 
     if (res.headersSent) {
       res.destroy();
