@@ -1,6 +1,6 @@
 # Changelog
 
-## NEXT
+## 0.2.5
 
 - Handle URL encoding correctly
 - Improve support for IPv6
