@@ -37,6 +37,6 @@ unless running from an npm script.
 ## Live Reload Behavior
 
 When a file under webroot is modified,
-attempts to reload stylesheets and images in-place
+stylesheets and images are reloaded in-place
 if they match the modified file.
 In all other cases, a hard page reload is triggered.
