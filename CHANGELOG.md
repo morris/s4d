@@ -1,5 +1,14 @@
 # Changelog
 
+## NEXT
+
+- Handle URL encoding correctly
+- Improve support for IPv6
+- Improve error handling
+- Various stability improvements
+- Add security test suite
+- Update dependencies
+
 ## 0.2.4
 
 - Update dependencies
