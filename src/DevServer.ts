@@ -245,28 +245,42 @@ export class DevServer {
 
     // Open before sending headers so read errors can still produce a 500
     const handle = await fs.promises.open(file);
-    const contentType = mime.getType(file) ?? 'application/octet-stream';
 
-    res.setHeader('content-type', contentType);
-    res.setHeader('etag', etag);
-    res.writeHead(200);
+    // Always close the handle ourselves; if the client is already gone,
+    // pipeline fails before the read stream could auto-close it
+    try {
+      const contentType = mime.getType(file) ?? 'application/octet-stream';
 
-    if (req.method === 'HEAD') {
-      res.end();
+      res.setHeader('content-type', contentType);
+      res.setHeader('etag', etag);
+      res.writeHead(200);
 
+      if (req.method === 'HEAD') {
+        res.end();
+
+        return;
+      }
+
+      try {
+        await stream.promises.pipeline(
+          handle.createReadStream({ autoClose: false }),
+          res,
+          { end: false },
+        );
+      } catch (err) {
+        // Client aborted the request (e.g. page reload); nothing to report
+        if (res.destroyed) return;
+
+        throw err;
+      }
+
+      if (path.extname(file) === '.html') {
+        res.end('<script type="module" src="__DEV__.js"></script>');
+      } else {
+        res.end();
+      }
+    } finally {
       await handle.close();
-
-      return;
-    }
-
-    await stream.promises.pipeline(handle.createReadStream(), res, {
-      end: false,
-    });
-
-    if (path.extname(file) === '.html') {
-      res.end('<script type="module" src="__DEV__.js"></script>');
-    } else {
-      res.end();
     }
   }
 
