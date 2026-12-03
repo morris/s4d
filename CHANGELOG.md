@@ -5,6 +5,7 @@
 - Handle URL encoding correctly
 - Improve support for IPv6
 - Improve error handling
+- Improve support for nested paths
 - Various stability improvements
 - Add security test suite
 - Update dependencies

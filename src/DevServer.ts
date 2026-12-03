@@ -291,8 +291,14 @@ export class DevServer {
 
     this.fileWatcher.on('change', (_, filename) => {
       if (typeof filename === 'string') {
-        this.broadcast({ type: 'change', url: filename });
+        const url = '/' + filename.split(path.sep).join('/');
+
+        this.broadcast({ type: 'change', url });
       }
+    });
+
+    this.fileWatcher.on('error', (err) => {
+      console.error(`File watcher error, live reload disabled - ${err}`);
     });
   }
 
@@ -332,7 +338,7 @@ export class DevServer {
         document.querySelectorAll('link[rel=stylesheet]').forEach((el) => {
           const href = untaintURL(el.getAttribute('href'));
 
-          if (endsWithURL(data.url, href)) {
+          if (matchesURL(href, data.url)) {
             reload = false;
 
             el.setAttribute('href', taintURL(href));
@@ -347,8 +353,8 @@ export class DevServer {
           const srcset = el.getAttribute('srcset');
 
           if (
-            src && endsWithURL(data.url, src) ||
-            srcset && containsURL(srcset, data.url)
+            matchesURL(src, data.url) ||
+            srcsetMatchesURL(srcset, data.url)
           ) {
             reload = false;
 
@@ -381,16 +387,31 @@ export class DevServer {
       });
     }
 
-    function endsWithURL(candidate, target) {
-      return candidate.endsWith(target.replace(/^\\.?\\//, ''));
+    function srcsetMatchesURL(srcset, target) {
+      if (!srcset) return false;
+
+      return srcset
+        .split(',')
+        .some((candidate) => matchesURL(candidate.trim().split(/\\s+/)[0], target));
     }
 
-    function containsURL(candidate, target) {
-      return candidate.includes(target.replace(/^\\.?\\//, ''));
+    function matchesURL(candidate, target) {
+      if (!candidate) return false;
+
+      try {
+        const resolved = new URL(candidate, location.href);
+
+        return (
+          resolved.origin === location.origin &&
+          decodeURIComponent(resolved.pathname) === target
+        );
+      } catch {
+        return false;
+      }
     }
 
     function taintURL(url) {
-      if (url.includes("?")) {
+      if (url?.includes("?")) {
         return url + '&t=' + Math.random();
       } else {
         return url + '?t=' + Math.random();
@@ -398,7 +419,7 @@ export class DevServer {
     }
 
     function untaintURL(url) {
-      return url.replace(/[?&]t=[\\d.]+/, '');
+      return url?.replace(/[?&]t=[\\d.]+/, '');
     }`;
   }
 
